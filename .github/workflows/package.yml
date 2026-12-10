@@ -57,6 +57,10 @@ jobs:
       - name: ingot package:check
         working-directory: pkg
         run: ingot package:check
+      # sp must stay 16-aligned on arm64: macOS faults (EXC_ARM_SP_ALIGN), Linux
+      # does not, so check package:check's arm64 objects here
+      - name: arm64 stack alignment
+        run: python3 org/ci/sp-align.py pkg/build
       - name: Tests (linux-x86_64)
         working-directory: pkg
         run: ingot test
