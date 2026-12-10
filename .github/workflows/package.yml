@@ -117,4 +117,4 @@ jobs:
         run: ingot install
       - name: Tests (darwin-arm64, native)
         working-directory: pkg
-        run: ingot test
+        run: VERBOSE=1 ingot test   # a diff per failure: darwin is only checked here
