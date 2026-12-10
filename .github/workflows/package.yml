@@ -33,7 +33,9 @@ jobs:
       # assemble and link darwin-arm64 for package:check (org/ci/darwin-*).
       - name: Tools (arm64 binutils, qemu, llvm-mc, ld64.lld)
         run: |
-          sudo apt-get update -qq
+          # a broken third-party list on the image (packages.microsoft.com 403) must not
+          # fail us: our packages come from Ubuntu, and a missing one fails the install
+          sudo apt-get update -qq || echo "::warning::apt-get update reported errors; continuing"
           if apt-cache policy qemu-user-static | grep -q "Candidate: [^(]"; then qemu=qemu-user-static; else qemu=qemu-user; fi
           sudo apt-get install -y -qq binutils-aarch64-linux-gnu "$qemu" llvm lld
           echo "$GITHUB_WORKSPACE/cli/bin" >> "$GITHUB_PATH"
