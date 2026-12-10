@@ -11,12 +11,13 @@ set -u
 HERE=$(cd "$(dirname "$0")" && pwd -P)
 ORG=${ORG:-ingot-asm}
 pkgs=$(grep -v '^#' "$HERE/../packages.txt" | grep .)
-declare -A tested tdate head
+declare -A tested tdate head same
 for r in $pkgs; do
     # newest first: sha, committer date, first line of the message
     mapfile -t cs < <(gh api "repos/$ORG/$r/commits?per_page=30" --jq '.[] | [.sha, .commit.committer.date, (.commit.message | split("\n")[0])] | @tsv')
-    head[$r]=${cs[0]%%$'\t'*}
+    head[$r]=${cs[0]%%$'\t'*}; same[$r]=
     for c in "${cs[@]}"; do
+        same[$r]="${same[$r]} ${c%%$'\t'*}"   # head … tested: the same code
         case "$c" in *"[skip ci]"*|*"[ci skip]"*) continue ;; esac
         tested[$r]=${c%%$'\t'*}; rest=${c#*$'\t'}; tdate[$r]=${rest%%$'\t'*}; break
     done
@@ -28,7 +29,9 @@ ready=0 total=0; todo=""
 printf '%-16s %-8s %-8s %-10s %-10s %-10s %s\n' package head tested linux downstream macos verdict
 for r in $pkgs; do
     total=$((total+1)); sha=${tested[$r]}
-    run=$(gh api "repos/$ORG/$r/actions/runs?head_sha=$sha&per_page=1" --jq '.workflow_runs[0] | select(.) | [.id, .created_at, .status] | @tsv')
+    # the newest run on any commit from head back to the tested one ([skip ci]
+    # commits between them change no code)
+    run=$(for s in ${same[$r]}; do gh api "repos/$ORG/$r/actions/runs?head_sha=$s&per_page=1" --jq '.workflow_runs[0] | select(.) | [.id, .created_at, .status] | @tsv'; done | sort -t$'\t' -k2,2r | head -1)
     l=- d=- m=- verdict=
     if [ -z "$run" ]; then
         verdict="NO RUN on ${sha:0:7}"
@@ -39,7 +42,9 @@ for r in $pkgs; do
             case "$name" in *linux) l=$v ;; *downstream) d=$v ;; *macos) m=$v ;; esac
         done < <(gh api "repos/$ORG/$r/actions/runs/$id/jobs" --jq '.jobs[] | [.name, (.conclusion // "")] | @tsv')
         no=$(newest_other "$r")
-        if [ "$rstat" != completed ]; then verdict="running"
+        # macOS is not required: a run still waiting for a Mac counts once
+        # linux and downstream are done
+        if [ "$rstat" != completed ] && { [ "$l" = pending ] || [ "$l" = - ] || [ "$d" = pending ] || [ "$d" = - ]; }; then verdict="running"
         elif [ "$l" != success ] || [ "$d" != success ]; then verdict="FAILING"
         elif [[ "$no" > "$rdate" ]]; then verdict="STALE (another package changed after this run)"
         else verdict="READY"; ready=$((ready+1)); fi
