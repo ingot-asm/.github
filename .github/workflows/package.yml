@@ -118,3 +118,6 @@ jobs:
       - name: Tests (darwin-arm64, native)
         working-directory: pkg
         run: VERBOSE=1 ingot test   # a diff per failure: darwin is only checked here
+      - name: Crash reports (macOS)
+        if: failure()
+        run: python3 org/ci/crash-reports.py
