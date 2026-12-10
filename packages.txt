@@ -1,0 +1,21 @@
+# Every first-party package repository (github.com/ingot-asm/<name>), in release
+# order: each line depends only on lines above it. CI clones these; the
+# downstream check overlays them onto the framework repository's folders.
+platform-linux
+platform-darwin
+math
+dotenv
+core
+collections
+lang
+sqlite
+database
+http
+routing
+session
+translation
+validation
+view
+auth
+console
+foundation

@@ -1,0 +1,11 @@
+#!/bin/sh
+# Assembles for darwin-arm64 without Xcode: clang's `-arch arm64 -c` becomes
+# llvm-mc (the assembler clang itself uses). For INGOT_MAKE_ARGS_darwin on Linux.
+mc=$(command -v llvm-mc || ls /usr/bin/llvm-mc-* 2>/dev/null | sort -V | tail -1)
+[ -n "$mc" ] || { echo "darwin-as: no llvm-mc" >&2; exit 1; }
+for a in "$@"; do shift
+    case "$a" in -arch) skip=1; continue ;; -c) continue ;; esac
+    [ -n "${skip:-}" ] && { skip=; continue; }
+    set -- "$@" "$a"
+done
+exec "$mc" -triple arm64-apple-macos13 -filetype=obj "$@"

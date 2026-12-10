@@ -1,0 +1,117 @@
+# The CI every ingot-asm package calls (templates/tests.yml):
+#
+#   linux       ingot install, package:check (all declared targets: linux-x86_64,
+#               linux-arm64, darwin-arm64 — prefixes, ABI, capabilities, layout),
+#               ingot test on x86-64 and on arm64 (qemu)
+#   downstream  the framework's integration tests, starter and docs, built against
+#               this change and every other package's main — the check that covers
+#               packages without tests of their own
+#   macos       ingot test natively on an Apple-silicon runner (experimental:
+#               darwin has been assembled and linked, never yet run in CI)
+#
+# On a branch the other packages come from their main (ci/deps.sh --paths). On a
+# tag vX.Y.Z they come from their releases, as a user would get them, and the
+# tag must equal ingot.toml's version: a release that fails here is not one.
+name: package
+
+on:
+  workflow_call:
+
+jobs:
+  linux:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with: { path: pkg }
+      - uses: actions/checkout@v4
+        with: { repository: ingot-asm/.github, path: org }
+      - uses: actions/checkout@v4
+        with: { repository: ingot-asm/cli, path: cli }
+      # qemu-user-static on older images, qemu-user on newer; llvm-mc + ld64.lld
+      # assemble and link darwin-arm64 for package:check (org/ci/darwin-*).
+      - name: Tools (arm64 binutils, qemu, llvm-mc, ld64.lld)
+        run: |
+          sudo apt-get update -qq
+          if apt-cache policy qemu-user-static | grep -q "Candidate: [^(]"; then qemu=qemu-user-static; else qemu=qemu-user; fi
+          sudo apt-get install -y -qq binutils-aarch64-linux-gnu "$qemu" llvm lld
+          echo "$GITHUB_WORKSPACE/cli/bin" >> "$GITHUB_PATH"
+          echo "INGOT_MAKE_ARGS_darwin=AS=$GITHUB_WORKSPACE/org/ci/darwin-as LD=$GITHUB_WORKSPACE/org/ci/darwin-ld" >> "$GITHUB_ENV"
+      - name: Release tag matches ingot.toml
+        if: github.ref_type == 'tag'
+        run: |
+          v=$(sed -n 's/^version *= *"\(.*\)".*/\1/p' pkg/ingot.toml)
+          [ "v$v" = "$GITHUB_REF_NAME" ] || { echo "::error::tag $GITHUB_REF_NAME, but ingot.toml says version $v"; exit 1; }
+      - name: Other packages (${{ github.ref_type == 'tag' && 'releases' || 'main' }})
+        run: sh org/ci/deps.sh pkg deps ${{ github.ref_type != 'tag' && '--paths' || '' }}
+      - uses: actions/cache@v4
+        with:
+          path: ~/.cache/ingot
+          key: sqlite3-${{ hashFiles('pkg/tests/sqlite3.sh', 'deps/sqlite/tests/sqlite3.sh') }}
+      - name: Reference sqlite3
+        run: |
+          s=deps/sqlite; [ -f pkg/tests/sqlite3.sh ] && s=pkg
+          echo "SQLITE3=$(sh $s/tests/sqlite3.sh)" >> "$GITHUB_ENV"
+      - name: ingot install
+        working-directory: pkg
+        run: ingot install
+      - name: ingot package:check
+        working-directory: pkg
+        run: ingot package:check
+      - name: Tests (linux-x86_64)
+        working-directory: pkg
+        run: ingot test
+      - name: Tests (linux-arm64, qemu)
+        working-directory: pkg
+        run: ARCH=arm64 ingot test
+
+  downstream:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with: { path: pkg }
+      - uses: actions/checkout@v4
+        with: { repository: ingot-asm/.github, path: org }
+      - uses: actions/checkout@v4
+        with: { repository: ingot-asm/framework, path: framework }
+      - uses: actions/checkout@v4
+        with: { repository: ingot-asm/starter, path: starter }
+      - uses: actions/checkout@v4
+        with: { repository: ingot-asm/docs, path: docs }
+      - name: Every package at main, this one at the change
+        run: sh org/ci/deps.sh pkg deps && sh org/ci/overlay.sh framework deps pkg
+      - uses: actions/cache@v4
+        with:
+          path: ~/.cache/ingot
+          key: sqlite3-${{ hashFiles('framework/Sqlite/tests/sqlite3.sh') }}
+      - name: Reference sqlite3
+        working-directory: framework
+        run: tools/sqlite3.sh
+      - name: Framework integration tests (linux-x86_64)
+        working-directory: framework
+        run: make test OS=linux ARCH=x86_64
+      - name: Starter
+        working-directory: starter
+        run: FRAMEWORK=../framework make test
+      - name: Docs site
+        working-directory: docs
+        run: FRAMEWORK=../framework make test && FRAMEWORK=../framework make static
+
+  macos:
+    runs-on: macos-latest
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@v4
+        with: { path: pkg }
+      - uses: actions/checkout@v4
+        with: { repository: ingot-asm/.github, path: org }
+      - uses: actions/checkout@v4
+        with: { repository: ingot-asm/cli, path: cli }
+      - run: echo "$GITHUB_WORKSPACE/cli/bin" >> "$GITHUB_PATH"
+      - name: Other packages (${{ github.ref_type == 'tag' && 'releases' || 'main' }})
+        run: sh org/ci/deps.sh pkg deps ${{ github.ref_type != 'tag' && '--paths' || '' }}
+      - name: ingot install
+        working-directory: pkg
+        run: ingot install
+      - name: Tests (darwin-arm64, native)
+        working-directory: pkg
+        run: ingot test

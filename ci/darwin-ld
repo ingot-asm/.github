@@ -1,0 +1,11 @@
+#!/bin/sh
+# Links for darwin-arm64 without Xcode: ld64.lld, libSystem left undefined
+# (resolved at load time on a Mac). Proves the link, not the run.
+ld=$(command -v ld64.lld || ls /usr/bin/ld64.lld-* /usr/lib/llvm-*/bin/ld64.lld 2>/dev/null | sort -V | tail -1)
+[ -n "$ld" ] || { echo "darwin-ld: no ld64.lld" >&2; exit 1; }
+for a in "$@"; do shift
+    case "$a" in -arch) skip=1; continue ;; esac
+    [ -n "${skip:-}" ] && { skip=; continue; }
+    set -- "$@" "$a"
+done
+exec "$ld" -arch arm64 -platform_version macos 13.0 13.0 -undefined dynamic_lookup "$@"
