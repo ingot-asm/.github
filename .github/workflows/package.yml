@@ -62,7 +62,10 @@ jobs:
         run: ingot test
       - name: Tests (linux-arm64, qemu)
         working-directory: pkg
-        run: ARCH=arm64 ingot test
+        run: |
+          # a package without the target (platform-darwin) has nothing to run here
+          grep -q '^targets *=.*"linux-arm64"' ingot.toml || { echo "not a linux-arm64 package"; exit 0; }
+          ARCH=arm64 ingot test
 
   downstream:
     runs-on: ubuntu-latest

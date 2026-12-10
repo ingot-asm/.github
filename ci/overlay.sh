@@ -18,6 +18,6 @@ for t in "$FW"/*/ingot.toml; do
     [ -d "$src/.git" ] || { echo "overlay.sh: no checkout of $name at $src" >&2; exit 1; }
     rm -rf "$folder"; mkdir "$folder"
     git -C "$src" archive HEAD | tar -x -C "$folder"   # tracked files only: no vendor/, no CI [paths]
-    rm -f "$folder/LICENSE" "$folder/.gitignore" "$folder/prefix-exceptions.txt"   # the repository has tools/prefix-exceptions.txt
+    rm -rf "$folder/LICENSE" "$folder/.gitignore" "$folder/.github" "$folder/prefix-exceptions.txt"   # repository files: the framework keeps its own (tools/prefix-exceptions.txt)
     printf '  %-28s ← %s %s\n' "${folder#$FW/}/" "$name" "$(git -C "$src" log -1 --format=%h)"
 done
