@@ -10,8 +10,10 @@
 #               darwin has been assembled and linked, never yet run in CI)
 #
 # On a branch the other packages come from their main (ci/deps.sh --paths). On a
-# tag vX.Y.Z they come from their releases, as a user would get them, and the
-# tag must equal ingot.toml's version: a release that fails here is not one.
+# tag vX.Y.Z the package's [require] chain comes from releases, as a user gets it,
+# and only its test-only world (foundation, the test host, …) from main (deps.sh
+# --release); the tag must equal ingot.toml's version: a release that fails here
+# is not one.
 name: package
 
 on:
@@ -41,8 +43,8 @@ jobs:
         run: |
           v=$(sed -n 's/^version *= *"\(.*\)".*/\1/p' pkg/ingot.toml)
           [ "v$v" = "$GITHUB_REF_NAME" ] || { echo "::error::tag $GITHUB_REF_NAME, but ingot.toml says version $v"; exit 1; }
-      - name: Other packages (${{ github.ref_type == 'tag' && 'releases' || 'main' }})
-        run: sh org/ci/deps.sh pkg deps ${{ github.ref_type != 'tag' && '--paths' || '' }}
+      - name: Other packages (${{ github.ref_type == 'tag' && 'released [require] chain, test-only from main' || 'main' }})
+        run: sh org/ci/deps.sh pkg deps ${{ github.ref_type == 'tag' && '--release' || '--paths' }}
       - uses: actions/cache@v4
         with:
           path: ~/.cache/ingot
@@ -114,8 +116,8 @@ jobs:
       - uses: actions/checkout@v4
         with: { repository: ingot-asm/cli, path: cli }
       - run: echo "$GITHUB_WORKSPACE/cli/bin" >> "$GITHUB_PATH"
-      - name: Other packages (${{ github.ref_type == 'tag' && 'releases' || 'main' }})
-        run: sh org/ci/deps.sh pkg deps ${{ github.ref_type != 'tag' && '--paths' || '' }}
+      - name: Other packages (${{ github.ref_type == 'tag' && 'released [require] chain, test-only from main' || 'main' }})
+        run: sh org/ci/deps.sh pkg deps ${{ github.ref_type == 'tag' && '--release' || '--paths' }}
       - name: ingot install
         working-directory: pkg
         run: ingot install
