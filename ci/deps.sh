@@ -40,7 +40,10 @@ case "${3:-}" in
             done
             todo=$next
         done
-        frommain=$(for r in $others; do case "$chain" in *" $r "*) ;; *) echo "$r" ;; esac; done)
+        frommain=
+        for r in $others; do
+            case "$chain" in *" $r "*) ;; *) frommain="$frommain $r" ;; esac
+        done
         echo "  released ([require] chain):${chain% }"
         echo "  from main (test-only):" $frommain ;;
     *) frommain= ;;
